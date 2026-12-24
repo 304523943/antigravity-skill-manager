@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <rect x="12" y="12" width="104" height="104" rx="24" fill="#1e293b"/>
+  <!-- Top active toggle -->
+  <rect x="28" y="34" width="72" height="26" rx="13" fill="#3b82f6"/>
+  <circle cx="87" cy="47" r="9" fill="#ffffff"/>
+  <!-- Bottom inactive toggle -->
+  <rect x="28" y="70" width="72" height="26" rx="13" fill="#475569"/>
+  <circle cx="41" cy="83" r="9" fill="#e2e8f0"/>
+</svg>

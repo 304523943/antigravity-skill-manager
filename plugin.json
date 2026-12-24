@@ -1,0 +1,12 @@
+{
+  "name": "skill-manager",
+  "displayName": "Skill 开关管理",
+  "version": "1.0.0",
+  "description": "可视化管理你本地添加的 Antigravity / Agents 自定义 Skills，支持一键开启或关闭单个/全部 Skill，并预览 SKILL.md 说明。",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "打开 Skill 开关管理面板",
+    "列出当前已开启和已关闭的自定义 Skill",
+    "帮我暂时关闭 word-omml-to-mathtype 技能"
+  ]
+}

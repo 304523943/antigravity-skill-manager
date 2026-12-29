@@ -12,6 +12,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A518-339933.svg)](https://nodejs.org/)
 [![MCP App](https://img.shields.io/badge/MCP-App%20(SEP--1865)-6366f1.svg)](https://github.com/modelcontextprotocol/ext-apps)
+[![M8ven Verified](https://m8ven.ai/badge/mcp/304523943-antigravity-skill-manager-ne6sga?variant=verified&v=566c22954cc1c622267683b6c72c796c)](https://m8ven.ai/mcp/304523943-antigravity-skill-manager-ne6sga?s=readme)
 
 <br />
 

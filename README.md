@@ -66,6 +66,7 @@ In Google Antigravity, any custom skill placed under `~/.gemini/config/skills/` 
 git clone https://github.com/304523943/antigravity-skill-manager.git "$env:USERPROFILE\.gemini\config\plugins\skill-manager"
 Set-Location "$env:USERPROFILE\.gemini\config\plugins\skill-manager"
 npm install
+npm run build:ui
 ```
 
 ### macOS / Linux
@@ -73,10 +74,10 @@ npm install
 ```bash
 git clone https://github.com/304523943/antigravity-skill-manager.git ~/.gemini/config/plugins/skill-manager
 cd ~/.gemini/config/plugins/skill-manager
-npm install
+npm install && npm run build:ui
 ```
 
-> `npm install` automatically triggers `postinstall` (`node ui/build.mjs`), bundling `@modelcontextprotocol/ext-apps` and the frontend into a self-contained single-file HTML view (`ui/dist/app.html`) with zero external bundler binaries required.  
+> `npm run build:ui` bundles `@modelcontextprotocol/ext-apps` and the frontend into a self-contained single-file HTML view (`ui/dist/app.html`) with zero external bundler binaries required (and `server.mjs` also builds it automatically on first load if missing).  
 > Antigravity discovers the plugin automatically. If the sidebar or plugin card cache hasn't refreshed yet, reload or restart the desktop app.
 
 ---
@@ -114,7 +115,9 @@ skill-manager/
 ├── plugin.json                # Antigravity plugin manifest
 ├── mcp_config.json            # MCP stdio server config (node ${PLUGIN_ROOT}/server.mjs)
 ├── server.mjs                 # MCP server exposing UI resource & toggle tools
-├── package.json               # Dependencies & postinstall UI build hook
+├── package.json               # Dependencies, UI build script & test script
+├── test/
+│   └── server.test.mjs        # Unit tests exercising all MCP tools & safety checks
 ├── assets/
 │   └── logo.svg               # Plugin icon
 ├── ui/

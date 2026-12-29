@@ -10,30 +10,33 @@ import {
   registerAppResource,
   RESOURCE_MIME_TYPE,
 } from "@modelcontextprotocol/ext-apps/server";
+import { buildAppHtml } from "./ui/build.mjs";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 const APP_URI = "ui://skill-manager/app.html";
-const APP_HTML_PATH = path.join(__dirname, "ui", "dist", "app.html");
+const DEFAULT_APP_HTML_PATH = path.join(__dirname, "ui", "dist", "app.html");
 
-const HOME = os.homedir();
-const SCOPES = {
-  gemini: {
-    id: "gemini",
-    label: "我的全局 Skills",
-    hint: "~/.gemini/config/skills",
-    enabledDir: path.join(HOME, ".gemini", "config", "skills"),
-    disabledDir: path.join(HOME, ".gemini", "config", "skills-disabled"),
-  },
-  agents: {
-    id: "agents",
-    label: "Agents Skills",
-    hint: "~/.agents/skills",
-    enabledDir: path.join(HOME, ".agents", "skills"),
-    disabledDir: path.join(HOME, ".agents", "skills-disabled"),
-  },
-};
+export function createScopes(homeDir = os.homedir()) {
+  return {
+    gemini: {
+      id: "gemini",
+      label: "我的全局 Skills",
+      hint: "~/.gemini/config/skills",
+      enabledDir: path.join(homeDir, ".gemini", "config", "skills"),
+      disabledDir: path.join(homeDir, ".gemini", "config", "skills-disabled"),
+    },
+    agents: {
+      id: "agents",
+      label: "Agents Skills",
+      hint: "~/.agents/skills",
+      enabledDir: path.join(homeDir, ".agents", "skills"),
+      disabledDir: path.join(homeDir, ".agents", "skills-disabled"),
+    },
+  };
+}
 
-function assertSafeDirName(name) {
+export function assertSafeDirName(name) {
   if (
     typeof name !== "string" ||
     !name.trim() ||
@@ -46,7 +49,7 @@ function assertSafeDirName(name) {
   }
 }
 
-function parseFrontmatter(mdText) {
+export function parseFrontmatter(mdText) {
   const normalized = mdText.replace(/\r\n/g, "\n");
   const match = normalized.match(/^---\n([\s\S]*?)\n---/);
   if (!match) return { name: "", description: "" };
@@ -149,12 +152,12 @@ function scanScope(scopeDef) {
   return results;
 }
 
-function listAllSkills() {
+function listAllSkills(scopesMap) {
   const skills = [
-    ...scanScope(SCOPES.gemini),
-    ...scanScope(SCOPES.agents),
+    ...scanScope(scopesMap.gemini),
+    ...scanScope(scopesMap.agents),
   ];
-  const scopes = Object.values(SCOPES).map((s) => {
+  const scopes = Object.values(scopesMap).map((s) => {
     const sub = skills.filter((x) => x.scope === s.id);
     return {
       id: s.id,
@@ -189,8 +192,8 @@ function moveDirSafely(src, dst) {
   }
 }
 
-function toggleOneSkill(scopeId, dirName, targetEnabled) {
-  const scopeDef = SCOPES[scopeId];
+function toggleOneSkill(scopesMap, scopeId, dirName, targetEnabled) {
+  const scopeDef = scopesMap[scopeId];
   if (!scopeDef) throw new Error(`Unknown scope: ${scopeId}`);
   assertSafeDirName(dirName);
 
@@ -227,8 +230,8 @@ function toggleOneSkill(scopeId, dirName, targetEnabled) {
   }
 }
 
-function readSkillDoc(scopeId, dirName) {
-  const scopeDef = SCOPES[scopeId];
+function readSkillDoc(scopesMap, scopeId, dirName) {
+  const scopeDef = scopesMap[scopeId];
   if (!scopeDef) throw new Error(`Unknown scope: ${scopeId}`);
   assertSafeDirName(dirName);
 
@@ -264,205 +267,257 @@ function formatSummaryText(data) {
   return lines.join("\n");
 }
 
-const server = new McpServer({
-  name: "skill-manager",
-  version: "1.0.0",
-});
+export function createSkillManagerServer({
+  homeDir = os.homedir(),
+  appHtmlPath = DEFAULT_APP_HTML_PATH,
+} = {}) {
+  const scopesMap = createScopes(homeDir);
+  const server = new McpServer({
+    name: "skill-manager",
+    version: "1.0.0",
+  });
 
-// UI Resource
-registerAppResource(
-  server,
-  "Skill Manager UI",
-  APP_URI,
-  {
-    description: "Interactive toggle panel for user-added Antigravity & Agents skills",
-    mimeType: RESOURCE_MIME_TYPE,
-    _meta: {
-      ui: { prefersBorder: false },
-      "com.google.antigravity/ui": { scrollable: false },
+  // UI Resource
+  registerAppResource(
+    server,
+    "Skill Manager UI",
+    APP_URI,
+    {
+      description: "Interactive toggle panel for user-added Antigravity & Agents skills",
+      mimeType: RESOURCE_MIME_TYPE,
+      _meta: {
+        ui: { prefersBorder: false },
+        "com.google.antigravity/ui": { scrollable: false },
+      },
     },
-  },
-  async () => {
-    const html = fs.readFileSync(APP_HTML_PATH, "utf8");
-    return {
-      contents: [
-        {
-          uri: APP_URI,
-          mimeType: RESOURCE_MIME_TYPE,
-          text: html,
-          _meta: {
-            ui: { prefersBorder: false },
-            "com.google.antigravity/ui": { scrollable: false },
+    async () => {
+      const html = fs.existsSync(appHtmlPath)
+        ? fs.readFileSync(appHtmlPath, "utf8")
+        : buildAppHtml({ write: true, outPath: appHtmlPath }).html;
+      return {
+        contents: [
+          {
+            uri: APP_URI,
+            mimeType: RESOURCE_MIME_TYPE,
+            text: html,
+            _meta: {
+              ui: { prefersBorder: false },
+              "com.google.antigravity/ui": { scrollable: false },
+            },
           },
-        },
-      ],
-    };
-  },
-);
-
-// Main interactive UI tool (accessible inline, side pane "+" menu, and left sidebar!)
-registerAppTool(
-  server,
-  "open_skill_manager",
-  {
-    title: "Skill 开关管理",
-    description:
-      "打开自定义 Skill 开关管理面板，查看并一键开启/关闭本地添加的 Antigravity (~/.gemini/config/skills) 和 Agents (~/.agents/skills) 技能。",
-    inputSchema: {
-      scope: z
-        .enum(["gemini", "agents", "all"])
-        .optional()
-        .describe("可选初始筛选分组：gemini（我的全局 Skills）、agents、all"),
-    },
-    _meta: {
-      ui: { resourceUri: APP_URI },
-      "com.google.antigravity/ui": {
-        entrypoints: [
-          { type: "aux_pane", title: "Skill 开关管理" },
-          { type: "global", title: "Skill 开关管理" },
         ],
+      };
+    },
+  );
+
+  // Main interactive UI tool (accessible inline, side pane "+" menu, and left sidebar!)
+  registerAppTool(
+    server,
+    "open_skill_manager",
+    {
+      title: "Skill 开关管理",
+      description:
+        "打开自定义 Skill 开关管理面板，查看并一键开启/关闭本地添加的 Antigravity (~/.gemini/config/skills) 和 Agents (~/.agents/skills) 技能。",
+      inputSchema: {
+        scope: z
+          .enum(["gemini", "agents", "all"])
+          .optional()
+          .describe("可选初始筛选分组：gemini（我的全局 Skills）、agents、all"),
+      },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      _meta: {
+        ui: { resourceUri: APP_URI },
+        "com.google.antigravity/ui": {
+          entrypoints: [
+            { type: "aux_pane", title: "Skill 开关管理" },
+            { type: "global", title: "Skill 开关管理" },
+          ],
+        },
       },
     },
-  },
-  async (args = {}) => {
-    const data = listAllSkills();
-    return {
-      content: [{ type: "text", text: formatSummaryText(data) }],
-      structuredContent: {
-        ...data,
-        initialScope: args?.scope || "gemini",
+    async (args = {}) => {
+      const data = listAllSkills(scopesMap);
+      return {
+        content: [{ type: "text", text: formatSummaryText(data) }],
+        structuredContent: {
+          ...data,
+          initialScope: args?.scope || "gemini",
+        },
+      };
+    },
+  );
+
+  // Model + App tool: toggle one skill on/off
+  registerAppTool(
+    server,
+    "toggle_skill",
+    {
+      title: "切换单个 Skill 开关",
+      description:
+        "开启或关闭指定的自定义 Skill（通过安全移动目录至 skills / skills-disabled 实现，不丢失文件、不修改 config.json）。",
+      inputSchema: {
+        scope: z
+          .enum(["gemini", "agents"])
+          .default("gemini")
+          .describe("Skill 所在分组：gemini (~/.gemini/config/skills) 或 agents (~/.agents/skills)"),
+        name: z.string().min(1).describe("Skill 目录名（如 chinese-academic-paper）"),
+        enabled: z.boolean().describe("true 为开启，false 为关闭"),
       },
-    };
-  },
-);
-
-// Model + App tool: toggle one skill on/off
-registerAppTool(
-  server,
-  "toggle_skill",
-  {
-    title: "切换单个 Skill 开关",
-    description:
-      "开启或关闭指定的自定义 Skill（通过安全移动目录至 skills / skills-disabled 实现，不丢失文件、不修改 config.json）。",
-    inputSchema: {
-      scope: z
-        .enum(["gemini", "agents"])
-        .default("gemini")
-        .describe("Skill 所在分组：gemini (~/.gemini/config/skills) 或 agents (~/.agents/skills)"),
-      name: z.string().min(1).describe("Skill 目录名（如 chinese-academic-paper）"),
-      enabled: z.boolean().describe("true 为开启，false 为关闭"),
-    },
-    _meta: {
-      ui: { visibility: ["model", "app"] },
-    },
-  },
-  async ({ scope = "gemini", name, enabled }) => {
-    const res = toggleOneSkill(scope, name, enabled);
-    const data = listAllSkills();
-    return {
-      content: [{ type: "text", text: res.message }],
-      structuredContent: {
-        ...data,
-        notice: res.message,
-        changed: res.changed,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
       },
-    };
-  },
-);
+      _meta: {
+        ui: { visibility: ["model", "app"] },
+      },
+    },
+    async ({ scope = "gemini", name, enabled }) => {
+      const res = toggleOneSkill(scopesMap, scope, name, enabled);
+      const data = listAllSkills(scopesMap);
+      return {
+        content: [{ type: "text", text: res.message }],
+        structuredContent: {
+          ...data,
+          notice: res.message,
+          changed: res.changed,
+        },
+      };
+    },
+  );
 
-// App-only: refresh list
-registerAppTool(
-  server,
-  "app_list_skills",
-  {
-    title: "刷新 Skill 列表",
-    description: "App-only refresh of local custom skills.",
-    inputSchema: {},
-    _meta: {
-      ui: { visibility: ["app"] },
+  // App-only: refresh list
+  registerAppTool(
+    server,
+    "app_list_skills",
+    {
+      title: "刷新 Skill 列表",
+      description: "App-only refresh of local custom skills.",
+      inputSchema: {},
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      _meta: {
+        ui: { visibility: ["app"] },
+      },
     },
-  },
-  async () => {
-    const data = listAllSkills();
-    return {
-      content: [{ type: "text", text: "OK" }],
-      structuredContent: data,
-    };
-  },
-);
+    async () => {
+      const data = listAllSkills(scopesMap);
+      return {
+        content: [{ type: "text", text: "OK" }],
+        structuredContent: data,
+      };
+    },
+  );
 
-// App-only: batch toggle scope
-registerAppTool(
-  server,
-  "app_batch_toggle",
-  {
-    title: "批量切换 Skill 开关",
-    description: "App-only batch enable or disable all skills in a scope.",
-    inputSchema: {
-      scope: z.enum(["gemini", "agents", "all"]),
-      enabled: z.boolean(),
+  // App-only: batch toggle scope
+  registerAppTool(
+    server,
+    "app_batch_toggle",
+    {
+      title: "批量切换 Skill 开关",
+      description: "App-only batch enable or disable all skills in a scope.",
+      inputSchema: {
+        scope: z.enum(["gemini", "agents", "all"]),
+        enabled: z.boolean(),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      _meta: {
+        ui: { visibility: ["app"] },
+      },
     },
-    _meta: {
-      ui: { visibility: ["app"] },
-    },
-  },
-  async ({ scope, enabled }) => {
-    const before = listAllSkills();
-    const targets = before.skills.filter(
-      (s) => (scope === "all" || s.scope === scope) && s.enabled !== enabled,
-    );
-    let moved = 0;
-    const errors = [];
-    for (const item of targets) {
-      try {
-        const r = toggleOneSkill(item.scope, item.dirName, enabled);
-        if (r.changed) moved++;
-      } catch (e) {
-        errors.push(`${item.dirName}: ${e.message}`);
+    async ({ scope, enabled }) => {
+      const before = listAllSkills(scopesMap);
+      const targets = before.skills.filter(
+        (s) => (scope === "all" || s.scope === scope) && s.enabled !== enabled,
+      );
+      let moved = 0;
+      const errors = [];
+      for (const item of targets) {
+        try {
+          const r = toggleOneSkill(scopesMap, item.scope, item.dirName, enabled);
+          if (r.changed) moved++;
+        } catch (e) {
+          errors.push(`${item.dirName}: ${e.message}`);
+        }
       }
-    }
-    const data = listAllSkills();
-    const actionLabel = enabled ? "开启" : "关闭";
-    const notice =
-      errors.length > 0
-        ? `已${actionLabel} ${moved} 个，${errors.length} 个失败：${errors.join("；")}`
-        : moved > 0
-          ? `已批量${actionLabel} ${moved} 个 Skill（下一轮对话生效）`
-          : `当前分组所有 Skill 已全部处于${actionLabel}状态`;
-    return {
-      content: [{ type: "text", text: notice }],
-      structuredContent: {
-        ...data,
-        notice,
-        errors,
+      const data = listAllSkills(scopesMap);
+      const actionLabel = enabled ? "开启" : "关闭";
+      const notice =
+        errors.length > 0
+          ? `已${actionLabel} ${moved} 个，${errors.length} 个失败：${errors.join("；")}`
+          : moved > 0
+            ? `已批量${actionLabel} ${moved} 个 Skill（下一轮对话生效）`
+            : `当前分组所有 Skill 已全部处于${actionLabel}状态`;
+      return {
+        content: [{ type: "text", text: notice }],
+        structuredContent: {
+          ...data,
+          notice,
+          errors,
+        },
+      };
+    },
+  );
+
+  // App-only: read SKILL.md preview
+  registerAppTool(
+    server,
+    "app_read_skill",
+    {
+      title: "预览 SKILL.md",
+      description: "App-only read of a skill's SKILL.md.",
+      inputSchema: {
+        scope: z.enum(["gemini", "agents"]),
+        name: z.string().min(1),
       },
-    };
-  },
-);
-
-// App-only: read SKILL.md preview
-registerAppTool(
-  server,
-  "app_read_skill",
-  {
-    title: "预览 SKILL.md",
-    description: "App-only read of a skill's SKILL.md.",
-    inputSchema: {
-      scope: z.enum(["gemini", "agents"]),
-      name: z.string().min(1),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      _meta: {
+        ui: { visibility: ["app"] },
+      },
     },
-    _meta: {
-      ui: { visibility: ["app"] },
+    async ({ scope, name }) => {
+      const doc = readSkillDoc(scopesMap, scope, name);
+      return {
+        content: [{ type: "text", text: "OK" }],
+        structuredContent: doc,
+      };
     },
-  },
-  async ({ scope, name }) => {
-    const doc = readSkillDoc(scope, name);
-    return {
-      content: [{ type: "text", text: "OK" }],
-      structuredContent: doc,
-    };
-  },
-);
+  );
 
-const transport = new StdioServerTransport();
-await server.connect(transport);
+  return server;
+}
+
+function isMainModule() {
+  if (!process.argv[1]) return false;
+  const entry = path.resolve(process.argv[1]);
+  const self = path.resolve(__filename);
+  return process.platform === "win32"
+    ? entry.toLowerCase() === self.toLowerCase()
+    : entry === self;
+}
+
+if (isMainModule()) {
+  const server = createSkillManagerServer();
+  const transport = new StdioServerTransport();
+  await server.connect(transport);
+}

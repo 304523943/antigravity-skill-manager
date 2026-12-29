@@ -66,6 +66,7 @@
 git clone https://github.com/304523943/antigravity-skill-manager.git "$env:USERPROFILE\.gemini\config\plugins\skill-manager"
 Set-Location "$env:USERPROFILE\.gemini\config\plugins\skill-manager"
 npm install
+npm run build:ui
 ```
 
 ### macOS / Linux
@@ -73,10 +74,10 @@ npm install
 ```bash
 git clone https://github.com/304523943/antigravity-skill-manager.git ~/.gemini/config/plugins/skill-manager
 cd ~/.gemini/config/plugins/skill-manager
-npm install
+npm install && npm run build:ui
 ```
 
-> `npm install` 会通过 `postinstall` 钩子自动执行 `node ui/build.mjs`，将 `@modelcontextprotocol/ext-apps` 与前端代码打包为单文件自包含页面 `ui/dist/app.html`。  
+> `npm run build:ui` 会将 `@modelcontextprotocol/ext-apps` 与前端代码打包为单文件自包含页面 `ui/dist/app.html`（即使未手动构建，`server.mjs` 首次读取面板时也会自动生成）。  
 > 安装完成后 Antigravity 会自动发现该插件；若侧边栏或插件页暂未刷新，重启一次桌面客户端即可看到入口。
 
 ---
@@ -114,7 +115,9 @@ skill-manager/
 ├── plugin.json                # Antigravity 插件清单
 ├── mcp_config.json            # MCP 服务端启动配置（node ${PLUGIN_ROOT}/server.mjs）
 ├── server.mjs                 # stdio MCP Server（提供 UI 资源与开关工具）
-├── package.json               # 依赖与 postinstall 自动构建脚本
+├── package.json               # 依赖、UI 构建与测试脚本
+├── test/
+│   └── server.test.mjs        # 覆盖全部 MCP 工具与安全校验的单元测试
 ├── assets/
 │   └── logo.svg               # 插件图标
 ├── ui/

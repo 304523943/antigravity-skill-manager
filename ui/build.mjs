@@ -2,48 +2,50 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 const rootDir = path.resolve(__dirname, "..");
 
-const sdkBundlePath = path.join(
-  rootDir,
-  "node_modules",
-  "@modelcontextprotocol",
-  "ext-apps",
-  "dist",
-  "src",
-  "app-with-deps.js",
-);
-const appJsPath = path.join(__dirname, "app.js");
-const outDir = path.join(__dirname, "dist");
-const outHtmlPath = path.join(outDir, "app.html");
+export function buildAppHtml({ write = true, outPath } = {}) {
+  const sdkBundlePath = path.join(
+    rootDir,
+    "node_modules",
+    "@modelcontextprotocol",
+    "ext-apps",
+    "dist",
+    "src",
+    "app-with-deps.js",
+  );
+  const appJsPath = path.join(__dirname, "app.js");
+  const outHtmlPath = outPath || path.join(__dirname, "dist", "app.html");
+  const outDir = path.dirname(outHtmlPath);
 
-let sdkCode = fs.readFileSync(sdkBundlePath, "utf8");
-const exportMatch = sdkCode.match(/export\s*\{([\s\S]*?)\}\s*;?\s*$/);
-if (!exportMatch) {
-  throw new Error("Could not find trailing export{...} in app-with-deps.js");
-}
+  let sdkCode = fs.readFileSync(sdkBundlePath, "utf8");
+  const exportMatch = sdkCode.match(/export\s*\{([\s\S]*?)\}\s*;?\s*$/);
+  if (!exportMatch) {
+    throw new Error("Could not find trailing export{...} in app-with-deps.js");
+  }
 
-// Parse minified export aliases like "eI as App, eN as applyDocumentTheme"
-const exportPairs = exportMatch[1]
-  .split(",")
-  .map((s) => s.trim())
-  .filter(Boolean)
-  .map((part) => {
-    const m = part.match(/^(\S+)\s+as\s+(\S+)$/);
-    return m ? `${m[2]}:${m[1]}` : `${part}:${part}`;
-  });
+  // Parse minified export aliases like "eI as App, eN as applyDocumentTheme"
+  const exportPairs = exportMatch[1]
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((part) => {
+      const m = part.match(/^(\S+)\s+as\s+(\S+)$/);
+      return m ? `${m[2]}:${m[1]}` : `${part}:${part}`;
+    });
 
-sdkCode =
-  sdkCode.slice(0, exportMatch.index) +
-  `\nwindow.__MCP_APPS__ = {${exportPairs.join(",")}};\n`;
+  sdkCode =
+    sdkCode.slice(0, exportMatch.index) +
+    `\nwindow.__MCP_APPS__ = {${exportPairs.join(",")}};\n`;
 
-const appJs = fs.readFileSync(appJsPath, "utf8");
+  const appJs = fs.readFileSync(appJsPath, "utf8");
 
-// Prevent accidental </script> termination inside inline script
-const safeScript = (code) => code.replace(/<\/script/gi, "<\\/script");
+  // Prevent accidental </script> termination inside inline script
+  const safeScript = (code) => code.replace(/<\/script/gi, "<\\/script");
 
-const html = `<!doctype html>
+  const html = `<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
@@ -463,6 +465,25 @@ ${safeScript(appJs)}
 </html>
 `;
 
-fs.mkdirSync(outDir, { recursive: true });
-fs.writeFileSync(outHtmlPath, html, "utf8");
-console.log(`Built self-contained MCP App HTML: ${outHtmlPath} (${Buffer.byteLength(html, "utf8")} bytes)`);
+  if (write) {
+    fs.mkdirSync(outDir, { recursive: true });
+    fs.writeFileSync(outHtmlPath, html, "utf8");
+  }
+  return { html, outHtmlPath };
+}
+
+function isMainModule() {
+  if (!process.argv[1]) return false;
+  const entry = path.resolve(process.argv[1]);
+  const self = path.resolve(__filename);
+  return process.platform === "win32"
+    ? entry.toLowerCase() === self.toLowerCase()
+    : entry === self;
+}
+
+if (isMainModule()) {
+  const { html, outHtmlPath } = buildAppHtml({ write: true });
+  console.log(
+    `Built self-contained MCP App HTML: ${outHtmlPath} (${Buffer.byteLength(html, "utf8")} bytes)`,
+  );
+}
